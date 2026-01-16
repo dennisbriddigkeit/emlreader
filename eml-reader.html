@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EML Archive Reader</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f5f5;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .layout {
+            display: grid;
+            grid-template-columns: 350px 1fr;
+            height: 100vh;
+        }
+
+        .sidebar {
+            background: white;
+            border-right: 1px solid #ddd;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .upload-zone {
+            padding: 20px;
+            text-align: center;
+            border: 2px dashed #ddd;
+            margin: 15px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            flex-shrink: 0;
+        }
+
+        .upload-zone:hover {
+            border-color: #666;
+            background: #fafafa;
+        }
+
+        .upload-zone.drag-over {
+            border-color: #2196F3;
+            background: #e3f2fd;
+        }
+
+        .upload-zone input {
+            display: none;
+        }
+
+        .upload-zone h3 {
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 5px;
+        }
+
+        .upload-zone p {
+            font-size: 12px;
+            color: #666;
+        }
+
+        .search-box {
+            padding: 15px;
+            border-bottom: 1px solid #eee;
+            flex-shrink: 0;
+        }
+
+        .search-box input {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        .search-box input:focus {
+            outline: none;
+            border-color: #2196F3;
+        }
+
+        .search-hint {
+            font-size: 11px;
+            color: #999;
+            margin-top: 5px;
+        }
+
+        .email-list {
+            flex: 1;
+            overflow-y: auto;
+        }
+
+        .email-item {
+            padding: 15px;
+            border-bottom: 1px solid #eee;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .email-item:hover {
+            background: #f5f5f5;
+        }
+
+        .email-item.active {
+            background: #e3f2fd;
+            border-left: 3px solid #2196F3;
+        }
+
+        .email-item-subject {
+            font-weight: 600;
+            font-size: 14px;
+            margin-bottom: 4px;
+            color: #222;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .email-item-from {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .email-item-date {
+            font-size: 11px;
+            color: #999;
+        }
+
+        .relevance-score {
+            display: inline-block;
+            font-size: 10px;
+            color: #2196F3;
+            margin-left: 5px;
+            font-weight: 600;
+        }
+
+        .main-panel {
+            background: white;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .empty-state {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: #999;
+            font-size: 16px;
+        }
+
+        .email-viewer {
+            display: none;
+            flex-direction: column;
+            height: 100%;
+        }
+
+        .email-viewer.active {
+            display: flex;
+        }
+
+        .email-header {
+            padding: 30px;
+            border-bottom: 1px solid #eee;
+            background: #fafafa;
+            flex-shrink: 0;
+        }
+
+        .email-subject {
+            font-size: 24px;
+            font-weight: 600;
+            margin-bottom: 20px;
+            color: #222;
+        }
+
+        .email-meta {
+            display: grid;
+            gap: 10px;
+            font-size: 14px;
+            color: #666;
+        }
+
+        .meta-row {
+            display: grid;
+            grid-template-columns: 80px 1fr;
+            gap: 10px;
+        }
+
+        .meta-label {
+            font-weight: 600;
+            color: #444;
+        }
+
+        .email-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 30px;
+        }
+
+        .email-body iframe {
+            width: 100%;
+            border: none;
+            min-height: 400px;
+        }
+
+        .email-body pre {
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            line-height: 1.6;
+            color: #333;
+        }
+
+        .attachments {
+            padding: 20px 30px;
+            border-top: 1px solid #eee;
+            background: #fafafa;
+            flex-shrink: 0;
+        }
+
+        .attachments h3 {
+            font-size: 16px;
+            margin-bottom: 15px;
+            color: #444;
+        }
+
+        .attachment-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .attachment {
+            padding: 10px 15px;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+
+        .stats {
+            padding: 10px 15px;
+            background: #f9f9f9;
+            border-bottom: 1px solid #eee;
+            font-size: 12px;
+            color: #666;
+            text-align: center;
+        }
+
+        .no-results {
+            padding: 40px 20px;
+            text-align: center;
+            color: #999;
+        }
+
+        mark {
+            background: #fff59d;
+            padding: 0 2px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="layout">
+        <div class="sidebar">
+            <div class="upload-zone" id="uploadZone">
+                <h3>Add Emails</h3>
+                <p>Drop .eml files or click to select</p>
+                <input type="file" id="fileInput" accept=".eml" multiple>
+            </div>
+
+            <div class="search-box">
+                <input type="text" id="searchInput" placeholder="Search emails...">
+                <div class="search-hint">Fuzzy search enabled - typos OK</div>
+            </div>
+
+            <div class="stats" id="stats">No emails loaded</div>
+
+            <div class="email-list" id="emailList"></div>
+        </div>
+
+        <div class="main-panel">
+            <div class="empty-state" id="emptyState">
+                Load .eml files to begin
+            </div>
+
+            <div class="email-viewer" id="emailViewer">
+                <div class="email-header" id="emailHeader"></div>
+                <div class="email-body" id="emailBody"></div>
+                <div class="attachments" id="attachments" style="display: none;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let emails = [];
+        let filteredEmails = [];
+        let currentEmailIndex = null;
+        let searchQuery = '';
+
+        const uploadZone = document.getElementById('uploadZone');
+        const fileInput = document.getElementById('fileInput');
+        const searchInput = document.getElementById('searchInput');
+        const emailList = document.getElementById('emailList');
+        const emptyState = document.getElementById('emptyState');
+        const emailViewer = document.getElementById('emailViewer');
+        const stats = document.getElementById('stats');
+
+        uploadZone.addEventListener('click', () => fileInput.click());
+
+        uploadZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadZone.classList.add('drag-over');
+        });
+
+        uploadZone.addEventListener('dragleave', () => {
+            uploadZone.classList.remove('drag-over');
+        });
+
+        uploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('drag-over');
+            const files = Array.from(e.dataTransfer.files).filter(f => f.name.endsWith('.eml'));
+            if (files.length > 0) processFiles(files);
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            const files = Array.from(e.target.files);
+            if (files.length > 0) processFiles(files);
+        });
+
+        searchInput.addEventListener('input', (e) => {
+            searchQuery = e.target.value.toLowerCase();
+            filterAndDisplayList();
+        });
+
+        async function processFiles(files) {
+            const newEmails = [];
+
+            for (const file of files) {
+                try {
+                    const content = await readFile(file);
+                    const parsed = parseEml(content);
+                    parsed.filename = file.name;
+                    newEmails.push(parsed);
+                } catch (error) {
+                    console.error(`Failed to parse ${file.name}:`, error);
+                }
+            }
+
+            emails = [...emails, ...newEmails].sort((a, b) => {
+                const dateA = new Date(a.date || 0);
+                const dateB = new Date(b.date || 0);
+                return dateB - dateA;
+            });
+
+            filterAndDisplayList();
+            fileInput.value = '';
+        }
+
+        function readFile(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => resolve(e.target.result);
+                reader.onerror = reject;
+                reader.readAsText(file);
+            });
+        }
+
+        function levenshteinDistance(a, b) {
+            const matrix = [];
+
+            for (let i = 0; i <= b.length; i++) {
+                matrix[i] = [i];
+            }
+
+            for (let j = 0; j <= a.length; j++) {
+                matrix[0][j] = j;
+            }
+
+            for (let i = 1; i <= b.length; i++) {
+                for (let j = 1; j <= a.length; j++) {
+                    if (b.charAt(i - 1) === a.charAt(j - 1)) {
+                        matrix[i][j] = matrix[i - 1][j - 1];
+                    } else {
+                        matrix[i][j] = Math.min(
+                            matrix[i - 1][j - 1] + 1,
+                            matrix[i][j - 1] + 1,
+                            matrix[i - 1][j] + 1
+                        );
+                    }
+                }
+            }
+
+            return matrix[b.length][a.length];
+        }
+
+        function fuzzyScore(text, query) {
+            text = text.toLowerCase();
+            query = query.toLowerCase();
+
+            // Exact match gets highest score
+            if (text.includes(query)) {
+                return 1000;
+            }
+
+            // Split query into words for partial matching
+            const queryWords = query.split(/\s+/).filter(w => w.length > 0);
+            if (queryWords.length === 0) return 0;
+
+            let totalScore = 0;
+            const textWords = text.split(/\s+/);
+
+            for (const qWord of queryWords) {
+                let bestWordScore = 0;
+
+                for (const tWord of textWords) {
+                    // Exact word match
+                    if (tWord === qWord) {
+                        bestWordScore = Math.max(bestWordScore, 100);
+                        continue;
+                    }
+
+                    // Starts with query word
+                    if (tWord.startsWith(qWord)) {
+                        bestWordScore = Math.max(bestWordScore, 80);
+                        continue;
+                    }
+
+                    // Fuzzy match using Levenshtein distance
+                    const maxLen = Math.max(qWord.length, tWord.length);
+                    if (maxLen === 0) continue;
+
+                    const distance = levenshteinDistance(qWord, tWord);
+                    const threshold = Math.ceil(maxLen * 0.3); // Allow 30% difference
+
+                    if (distance <= threshold) {
+                        const fuzzyScore = Math.max(0, 50 - (distance * 10));
+                        bestWordScore = Math.max(bestWordScore, fuzzyScore);
+                    }
+                }
+
+                totalScore += bestWordScore;
+            }
+
+            return totalScore / queryWords.length;
+        }
+
+        function filterAndDisplayList() {
+            if (searchQuery) {
+                const scored = emails.map((email, index) => {
+                    const searchText = [
+                        email.subject || '',
+                        email.from || '',
+                        email.to || '',
+                        email.textBody || '',
+                        email.htmlBody?.replace(/<[^>]*>/g, ' ') || ''
+                    ].join(' ');
+
+                    const score = fuzzyScore(searchText, searchQuery);
+                    return { email, score, originalIndex: index };
+                });
+
+                filteredEmails = scored
+                    .filter(item => item.score > 20) // Threshold for relevance
+                    .sort((a, b) => b.score - a.score)
+                    .map(item => ({ ...item.email, relevanceScore: Math.round(item.score) }));
+            } else {
+                filteredEmails = emails.map(e => ({ ...e, relevanceScore: null }));
+            }
+
+            displayEmailList();
+            updateStats();
+        }
+
+        function displayEmailList() {
+            if (filteredEmails.length === 0) {
+                if (emails.length === 0) {
+                    emailList.innerHTML = '';
+                } else {
+                    emailList.innerHTML = '<div class="no-results">No matching emails</div>';
+                }
+                return;
+            }
+
+            emailList.innerHTML = filteredEmails.map((email, index) => `
+                <div class="email-item" data-index="${index}">
+                    <div class="email-item-subject">
+                        ${escapeHtml(email.subject || '(No Subject)')}
+                        ${email.relevanceScore ? `<span class="relevance-score">${email.relevanceScore}%</span>` : ''}
+                    </div>
+                    <div class="email-item-from">${escapeHtml(email.from || 'Unknown')}</div>
+                    <div class="email-item-date">${formatDate(email.date)}</div>
+                </div>
+            `).join('');
+
+            emailList.querySelectorAll('.email-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    const index = parseInt(item.dataset.index);
+                    displayEmail(index);
+                });
+            });
+        }
+
+        function displayEmail(index) {
+            currentEmailIndex = index;
+            const email = filteredEmails[index];
+
+            document.querySelectorAll('.email-item').forEach((item, i) => {
+                item.classList.toggle('active', i === index);
+            });
+
+            const headerHtml = `
+                <div class="email-subject">${escapeHtml(email.subject || '(No Subject)')}</div>
+                <div class="email-meta">
+                    <div class="meta-row">
+                        <div class="meta-label">From:</div>
+                        <div>${escapeHtml(email.from)}</div>
+                    </div>
+                    <div class="meta-row">
+                        <div class="meta-label">To:</div>
+                        <div>${escapeHtml(email.to)}</div>
+                    </div>
+                    <div class="meta-row">
+                        <div class="meta-label">Date:</div>
+                        <div>${escapeHtml(email.date || '')}</div>
+                    </div>
+                    <div class="meta-row">
+                        <div class="meta-label">File:</div>
+                        <div>${escapeHtml(email.filename)}</div>
+                    </div>
+                </div>
+            `;
+
+            document.getElementById('emailHeader').innerHTML = headerHtml;
+
+            const bodyEl = document.getElementById('emailBody');
+            if (email.htmlBody) {
+                const iframe = document.createElement('iframe');
+                iframe.srcdoc = email.htmlBody;
+                bodyEl.innerHTML = '';
+                bodyEl.appendChild(iframe);
+
+                iframe.onload = () => {
+                    iframe.style.height = iframe.contentWindow.document.body.scrollHeight + 'px';
+                };
+            } else if (email.textBody) {
+                bodyEl.innerHTML = `<pre>${escapeHtml(email.textBody)}</pre>`;
+            } else {
+                bodyEl.innerHTML = '<p style="color: #999;">No body content</p>';
+            }
+
+            const attachmentsEl = document.getElementById('attachments');
+            if (email.attachments.length > 0) {
+                attachmentsEl.style.display = 'block';
+                attachmentsEl.innerHTML = `
+                    <h3>Attachments (${email.attachments.length})</h3>
+                    <div class="attachment-list">
+                        ${email.attachments.map(att =>
+                    `<div class="attachment">📎 ${escapeHtml(att.name)}</div>`
+                ).join('')}
+                    </div>
+                `;
+            } else {
+                attachmentsEl.style.display = 'none';
+            }
+
+            emptyState.style.display = 'none';
+            emailViewer.classList.add('active');
+        }
+
+        function updateStats() {
+            if (emails.length === 0) {
+                stats.textContent = 'No emails loaded';
+            } else if (searchQuery) {
+                stats.textContent = `${filteredEmails.length} of ${emails.length} emails`;
+            } else {
+                stats.textContent = `${emails.length} emails loaded`;
+            }
+        }
+
+        function formatDate(dateStr) {
+            if (!dateStr) return 'Unknown date';
+            try {
+                const date = new Date(dateStr);
+                const now = new Date();
+                const diffMs = now - date;
+                const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+
+                if (diffDays === 0) return 'Today';
+                if (diffDays === 1) return 'Yesterday';
+                if (diffDays < 7) return `${diffDays} days ago`;
+
+                return date.toLocaleDateString('en-GB', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined
+                });
+            } catch (e) {
+                return dateStr;
+            }
+        }
+
+        function parseEml(content) {
+            const lines = content.split(/\r?\n/);
+            const headers = {};
+            let bodyStart = 0;
+            let currentHeader = null;
+
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+
+                if (line === '') {
+                    bodyStart = i + 1;
+                    break;
+                }
+
+                if (line.match(/^\s/) && currentHeader) {
+                    headers[currentHeader] += ' ' + line.trim();
+                } else {
+                    const match = line.match(/^([^:]+):\s*(.*)$/);
+                    if (match) {
+                        currentHeader = match[1].toLowerCase();
+                        headers[currentHeader] = match[2];
+                    }
+                }
+            }
+
+            const body = lines.slice(bodyStart).join('\n');
+
+            const contentType = headers['content-type'] || '';
+            const boundary = contentType.match(/boundary="?([^";\s]+)"?/);
+
+            let htmlBody = null;
+            let textBody = null;
+            let attachments = [];
+
+            if (boundary) {
+                const parts = body.split('--' + boundary[1]);
+                parts.forEach(part => {
+                    if (part.includes('Content-Type: text/html')) {
+                        const bodyMatch = part.split(/\r?\n\r?\n/).slice(1).join('\n\n');
+                        htmlBody = decodeContent(bodyMatch, part);
+                    } else if (part.includes('Content-Type: text/plain')) {
+                        const bodyMatch = part.split(/\r?\n\r?\n/).slice(1).join('\n\n');
+                        textBody = decodeContent(bodyMatch, part);
+                    } else if (part.includes('Content-Disposition: attachment')) {
+                        const nameMatch = part.match(/filename="?([^";\r\n]+)"?/);
+                        if (nameMatch) {
+                            attachments.push({ name: nameMatch[1] });
+                        }
+                    }
+                });
+            } else {
+                if (contentType.includes('text/html')) {
+                    htmlBody = decodeContent(body, content);
+                } else {
+                    textBody = decodeContent(body, content);
+                }
+            }
+
+            return {
+                from: decodeHeader(headers['from']),
+                to: decodeHeader(headers['to']),
+                subject: decodeHeader(headers['subject']),
+                date: headers['date'],
+                htmlBody,
+                textBody,
+                attachments
+            };
+        }
+
+        function decodeHeader(value) {
+            if (!value) return '';
+
+            return value.replace(/=\?([^?]+)\?([BQ])\?([^?]+)\?=/gi, (match, charset, encoding, text) => {
+                if (encoding.toUpperCase() === 'B') {
+                    try {
+                        return atob(text);
+                    } catch (e) {
+                        return text;
+                    }
+                } else if (encoding.toUpperCase() === 'Q') {
+                    return text.replace(/_/g, ' ').replace(/=([0-9A-F]{2})/gi,
+                        (match, hex) => String.fromCharCode(parseInt(hex, 16)));
+                }
+                return text;
+            });
+        }
+
+        function decodeContent(content, rawPart) {
+            const isBase64 = rawPart.includes('Content-Transfer-Encoding: base64');
+            const isQuoted = rawPart.includes('Content-Transfer-Encoding: quoted-printable');
+
+            let decoded = content.trim();
+
+            if (isBase64) {
+                try {
+                    decoded = atob(decoded.replace(/\s/g, ''));
+                } catch (e) {
+                    console.error('Base64 decode failed:', e);
+                }
+            } else if (isQuoted) {
+                decoded = decoded
+                    .replace(/=\r?\n/g, '')
+                    .replace(/=([0-9A-F]{2})/gi, (match, hex) =>
+                        String.fromCharCode(parseInt(hex, 16)));
+            }
+
+            return decoded;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+
+</html>
